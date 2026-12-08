@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { api } from '../api/client'
 import ActivityFeed from '../components/ActivityFeed'
 import AlertComposer from '../components/AlertComposer'
@@ -6,10 +7,12 @@ import DemoControls from '../components/DemoControls'
 import ErrorBanner from '../components/ErrorBanner'
 import Header from '../components/Header'
 import KpiCards from '../components/KpiCards'
+import ReplayBar from '../components/ReplayBar'
 import RiskMap from '../components/RiskMap'
 import Toast from '../components/Toast'
 import VillagePanel from '../components/VillagePanel'
 import { usePolling } from '../hooks/usePolling'
+import { useReplay } from '../hooks/useReplay'
 import type { Risk } from '../api/types'
 
 type Tab = 'village' | 'alerts' | 'activity'
@@ -30,10 +33,20 @@ export default function Dashboard() {
   const [composerVillageIds, setComposerVillageIds] = useState<string[] | null>(null)
   const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' } | null>(null)
   const [displayRisk, setDisplayRisk] = useState<Risk[] | null>(null)
+  const [replayActive, setReplayActive] = useState(false)
+  const replay = useReplay(replayActive)
 
   useEffect(() => {
-    if (risk.data) setDisplayRisk(risk.data)
-  }, [risk.data])
+    if (risk.data && !replayActive) setDisplayRisk(risk.data)
+  }, [risk.data, replayActive])
+
+  const replayFrame = replay.data?.frames[replay.frameIndex]
+  const replayRisk: Risk[] | null = replayFrame && risk.data
+    ? risk.data.map((r) => {
+        const frameRow = replayFrame.villages.find((v) => v.village_id === r.village_id)
+        return frameRow ? { ...r, score: frameRow.score, level: frameRow.level } : r
+      })
+    : null
 
   useEffect(() => {
     document.documentElement.lang = 'en'
@@ -80,13 +93,31 @@ export default function Dashboard() {
   return (
     <div className="flex h-screen flex-col bg-paper">
       <Header stats={stats.data} />
+      <div className="flex items-center justify-between gap-2 border-b border-card-border bg-mist px-3 py-1.5">
+        <span className="text-sm font-medium text-dark">
+          {replayActive ? 'Replay mode' : 'Live dashboard'}
+        </span>
+        <button
+          type="button"
+          onClick={() => setReplayActive((v) => !v)}
+          className="min-h-9 rounded-md border border-teal px-3 py-1 text-sm font-medium text-teal hover:bg-teal/10"
+        >
+          {replayActive ? 'Back to live' : 'Replay Oct 2023'}
+        </button>
+      </div>
+      {replayActive && (
+        <div role="alert" className="flex items-center gap-2 bg-amber-500/90 px-3 py-1.5 text-sm text-dark">
+          <AlertTriangle size={16} className="shrink-0" />
+          Reconstruction of 3–4 Oct 2023 using historical rainfall and an assumed flood-wave speed. Not official data.
+        </div>
+      )}
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         <div className="h-[45vh] w-full shrink-0 sm:h-[55vh] lg:h-full lg:w-[65%]">
           <RiskMap
             villages={villages.data ?? []}
             riskPoints={riskPoints.data ?? []}
             shelters={shelters.data ?? []}
-            risk={displayRisk ?? risk.data ?? []}
+            risk={replayActive ? replayRisk ?? [] : displayRisk ?? risk.data ?? []}
             selectedVillageId={selectedVillageId}
             onSelectVillage={(id) => {
               setSelectedVillageId(id)
@@ -169,6 +200,18 @@ export default function Dashboard() {
           />
         </div>
       </div>
+
+      {replayActive && replay.data && (
+        <ReplayBar
+          frames={replay.data.frames}
+          summary={replay.data.summary}
+          frameIndex={replay.frameIndex}
+          onFrameIndexChange={replay.setFrameIndex}
+          playing={replay.playing}
+          onTogglePlay={replay.togglePlay}
+          onExit={() => setReplayActive(false)}
+        />
+      )}
 
       {composerVillageIds && (
         <AlertComposer
