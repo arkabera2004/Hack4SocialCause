@@ -1,0 +1,7 @@
+{
+  "note": "Event times are approximate, based on public news reports; verify against official SSDMA/CWC reports before quoting.",
+  "lake_breach_time": "2023-10-04T00:30",
+  "wave_speed_kmh": 25,
+  "peak_level_above_danger_m": 3.0,
+  "sources": ["https://en.wikipedia.org/wiki/2023_Sikkim_flash_floods"]
+}
