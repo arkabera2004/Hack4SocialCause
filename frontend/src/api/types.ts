@@ -162,3 +162,38 @@ export interface Stats {
   incidents_total: number
   weather_source: 'live' | 'sample'
 }
+
+export interface ReplayScenario {
+  note: string
+  lake_breach_time: string
+  wave_speed_kmh: number
+  peak_level_above_danger_m: number
+  sources: string[]
+}
+
+export interface ReplayVillageFrame {
+  village_id: string
+  score: number
+  level: Level
+}
+
+export interface ReplayFrame {
+  time: string
+  villages: ReplayVillageFrame[]
+}
+
+export interface ReplayVillageSummary {
+  village_id: string
+  name: string
+  first_high_at: string | null
+  first_severe_at: string | null
+  wave_arrival_at: string | null
+  lead_time_minutes: number | null
+}
+
+export interface Replay2023 {
+  note: string
+  assumptions: ReplayScenario
+  frames: ReplayFrame[]
+  summary: ReplayVillageSummary[]
+}

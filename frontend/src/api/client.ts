@@ -1,7 +1,7 @@
 // Fetch wrapper: base URL, JSON parsing, typed errors, admin header helper.
 import type {
   ActiveAlert, Alert, AlertPreview, CheckIn, CheckInStatus, Hazard, Health,
-  Incident, Risk, RiskAt, RiskDetail, RiskPoint, Shelter,
+  Incident, Replay2023, Risk, RiskAt, RiskDetail, RiskPoint, Shelter,
   ShelterWithDistance, Stats, Village,
 } from './types'
 
@@ -84,4 +84,6 @@ export const api = {
     }),
 
   stats: () => request<Stats>('/api/stats'),
+
+  replay2023: () => request<Replay2023>('/api/replay/2023'),
 }
