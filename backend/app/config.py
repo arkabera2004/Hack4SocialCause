@@ -1,4 +1,7 @@
 """Application settings loaded from environment / .env, with safe defaults."""
+import os
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +17,16 @@ class Settings(BaseSettings):
     sample_data_dir: str = "../sample-data"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    @model_validator(mode="after")
+    def _vercel_storage_defaults(self) -> "Settings":
+        # shortcut: /tmp is per-instance and wiped on cold start, so demo data resets; set DATABASE_URL to Postgres (already supported) for persistence.
+        if os.environ.get("VERCEL"):
+            if "DATABASE_URL" not in os.environ:
+                self.database_url = "sqlite:////tmp/teestaguard.db"
+            if "UPLOAD_DIR" not in os.environ:
+                self.upload_dir = "/tmp/uploads"
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
