@@ -83,3 +83,16 @@ def test_stats(client):
     body = resp.json()
     for key in ("villages_total", "villages_high", "villages_severe", "alerts_sent"):
         assert key in body
+
+
+def test_replay_2023(client):
+    resp = client.get("/api/replay/2023")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "note" in body and "assumptions" in body
+    assert len(body["frames"]) == 37
+    assert len(body["frames"][0]["villages"]) > 0
+
+    chungthang = next(row for row in body["summary"] if row["village_id"] == "chungthang")
+    assert chungthang["first_severe_at"] is not None
+    assert chungthang["wave_arrival_at"] is not None
