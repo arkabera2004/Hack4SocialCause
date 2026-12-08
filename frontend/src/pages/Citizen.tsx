@@ -5,10 +5,30 @@ import { useLanguage } from '../hooks/useLanguage'
 import { strings } from '../i18n/strings'
 import { formatKm } from '../lib/format'
 import { haversineKm } from '../lib/geo'
+import { addToQueue, removeFromQueue, type QueuedCheckIn } from '../lib/offlineQueue'
 import LevelBadge from '../components/LevelBadge'
 
 const VILLAGE_KEY = 'teestaguard-village'
+const QUEUE_KEY = 'teestaguard-citizen-queue'
+const LAST_SAVED_KEY = 'teestaguard-citizen-last-saved'
 const INCIDENT_KINDS: IncidentKind[] = ['flooding', 'landslide', 'road_blocked', 'other']
+
+function loadQueue(): QueuedCheckIn[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+function saveQueue(queue: QueuedCheckIn[]) {
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
+  } catch {
+    // ignore
+  }
+}
 
 type LocationMode = { kind: 'gps'; lat: number; lng: number } | { kind: 'village'; villageId: string } | null
 
@@ -21,7 +41,16 @@ export default function Citizen() {
   const [risk, setRisk] = useState<RiskAt | null>(null)
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlert[]>([])
   const [checkInDone, setCheckInDone] = useState<'safe' | 'need_help' | null>(null)
+  const [checkInQueued, setCheckInQueued] = useState(false)
   const [submittingCheckIn, setSubmittingCheckIn] = useState(false)
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LAST_SAVED_KEY)
+    } catch {
+      return null
+    }
+  })
 
   const [incidentKind, setIncidentKind] = useState<IncidentKind>('flooding')
   const [incidentDesc, setIncidentDesc] = useState('')
@@ -89,15 +118,56 @@ export default function Citizen() {
   useEffect(() => {
     if (!location) return
     setRiskError(false)
+    const onRiskLoaded = (result: RiskAt) => {
+      setRisk(result)
+      const now = new Date().toISOString()
+      setLastSavedAt(now)
+      try {
+        localStorage.setItem(LAST_SAVED_KEY, now)
+      } catch {
+        // ignore
+      }
+    }
     if (location.kind === 'gps') {
-      api.riskAt(location.lat, location.lng).then(setRisk).catch(() => setRiskError(true))
+      api.riskAt(location.lat, location.lng).then(onRiskLoaded).catch(() => setRiskError(true))
     } else {
       const village = villages.find((v) => v.id === location.villageId)
       if (village) {
-        api.riskAt(village.lat, village.lng).then(setRisk).catch(() => setRiskError(true))
+        api.riskAt(village.lat, village.lng).then(onRiskLoaded).catch(() => setRiskError(true))
       }
     }
   }, [location, villages])
+
+  useEffect(() => {
+    function flushQueue() {
+      const queue = loadQueue()
+      if (queue.length === 0) return
+      queue.forEach((item) => {
+        api.createCheckIn(item.status, item.lat, item.lng)
+          .then(() => saveQueue(removeFromQueue(loadQueue(), item.id)))
+          .catch(() => {
+            // still offline or the request failed; leave it queued for the next online event
+          })
+      })
+    }
+
+    function handleOnline() {
+      setIsOffline(false)
+      flushQueue()
+    }
+    function handleOffline() {
+      setIsOffline(true)
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    if (navigator.onLine) flushQueue()
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
 
   useEffect(() => {
     if (risk) {
@@ -116,13 +186,25 @@ export default function Citizen() {
 
   async function submitCheckIn(status: 'safe' | 'need_help') {
     if (!risk || submittingCheckIn) return
+
+    if (isOffline) {
+      saveQueue(addToQueue(loadQueue(), { status, lat: risk.lat, lng: risk.lng }))
+      setCheckInQueued(true)
+      return
+    }
+
     setSubmittingCheckIn(true)
     setCheckInError(false)
     try {
       await api.createCheckIn(status, risk.lat, risk.lng)
       setCheckInDone(status)
     } catch {
-      setCheckInError(true)
+      if (!navigator.onLine) {
+        saveQueue(addToQueue(loadQueue(), { status, lat: risk.lat, lng: risk.lng }))
+        setCheckInQueued(true)
+      } else {
+        setCheckInError(true)
+      }
     } finally {
       setSubmittingCheckIn(false)
     }
@@ -169,6 +251,12 @@ export default function Citizen() {
           <option value="ne">नेपाली</option>
         </select>
       </div>
+
+      {isOffline && lastSavedAt && (
+        <div role="status" className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/15 p-3 text-sm text-dark">
+          {t.offlineBanner(new Date(lastSavedAt).toLocaleTimeString())}
+        </div>
+      )}
 
       {activeAlerts.length > 0 && (
         <div className="mb-3 rounded-xl bg-level-severe p-3 text-white">
@@ -244,6 +332,19 @@ export default function Citizen() {
         </div>
       )}
 
+      {checkInQueued && (
+        <div className="mb-3 rounded-xl border border-card-border bg-white p-4 text-center">
+          <p>{t.queuedCheckIn}</p>
+          <button
+            type="button"
+            onClick={() => setCheckInQueued(false)}
+            className="mt-2 min-h-12 rounded-lg bg-teal px-4 text-white"
+          >
+            {t.done}
+          </button>
+        </div>
+      )}
+
       {checkInDone ? (
         <div className="mb-3 rounded-xl border border-card-border bg-white p-4 text-center">
           <p>{checkInDone === 'safe' ? t.confirmationSafe : t.confirmationHelp}</p>
@@ -255,7 +356,7 @@ export default function Citizen() {
             {t.done}
           </button>
         </div>
-      ) : (
+      ) : !checkInQueued ? (
         <div className="mb-3">
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -277,7 +378,7 @@ export default function Citizen() {
           </div>
           {checkInError && <p className="mt-2 text-center text-sm text-level-severe">{t.checkInError}</p>}
         </div>
-      )}
+      ) : null}
 
       {risk && (
         <div className="mb-3">

@@ -35,6 +35,8 @@ export interface Strings {
   retry: string
   emergency: string
   prototypeNotice: string
+  offlineBanner: (time: string) => string
+  queuedCheckIn: string
 }
 
 export const strings: Record<Lang, Strings> = {
@@ -72,6 +74,8 @@ export const strings: Record<Lang, Strings> = {
     retry: 'Retry',
     emergency: 'Emergency: 112',
     prototypeNotice: 'Prototype · sample data',
+    offlineBanner: (time) => `Offline — showing information saved at ${time}`,
+    queuedCheckIn: "Saved — will send when you're back online",
   },
   hi: {
     title: 'TeestaGuard',
@@ -107,6 +111,8 @@ export const strings: Record<Lang, Strings> = {
     retry: 'फिर से कोशिश करें',
     emergency: 'आपातकालीन: 112',
     prototypeNotice: 'प्रोटोटाइप · नमूना डेटा',
+    offlineBanner: (time) => `ऑफ़लाइन — ${time} को सहेजी गई जानकारी दिखाई जा रही है`,
+    queuedCheckIn: 'सहेजा गया — ऑनलाइन होते ही भेज दिया जाएगा',
   },
   ne: {
     title: 'TeestaGuard',
@@ -142,5 +148,7 @@ export const strings: Record<Lang, Strings> = {
     retry: 'फेरि प्रयास गर्नुहोस्',
     emergency: 'आपतकालीन: 112',
     prototypeNotice: 'प्रोटोटाइप · नमूना डेटा',
+    offlineBanner: (time) => `अफलाइन — ${time} मा सुरक्षित गरिएको जानकारी देखाइँदैछ`,
+    queuedCheckIn: 'सुरक्षित गरियो — अनलाइन हुनासाथ पठाइनेछ',
   },
 }
