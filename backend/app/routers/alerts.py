@@ -1,7 +1,7 @@
 """Alert preview, creation, listing and the per-village active-alert lookup."""
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -10,6 +10,7 @@ from app.routers.risk import compute_all_risk
 from app.schemas import ActiveAlertOut, AlertCreate, AlertOut, AlertPreviewOut
 from app.security import require_admin
 from app.services.alerts import render_all_languages
+from app.services.cap import alert_to_cap
 
 router = APIRouter(tags=["alerts"])
 
@@ -79,6 +80,15 @@ def create_alert(body: AlertCreate, db: Session = Depends(get_db)):
 @router.get("/alerts", response_model=list[AlertOut])
 def list_alerts(db: Session = Depends(get_db)):
     return db.query(Alert).order_by(Alert.created_at.desc()).limit(50).all()
+
+
+@router.get("/alerts/{alert_id}/cap.xml")
+def get_alert_cap(alert_id: int, db: Session = Depends(get_db)):
+    alert = db.query(Alert).filter(Alert.id == alert_id).first()
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Unknown alert")
+    villages = db.query(Village).filter(Village.id.in_(alert.village_ids)).all()
+    return Response(content=alert_to_cap(alert, villages), media_type="application/cap+xml")
 
 
 @router.get("/alerts/active", response_model=list[ActiveAlertOut])

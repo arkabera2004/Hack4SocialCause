@@ -96,3 +96,22 @@ def test_replay_2023(client):
     chungthang = next(row for row in body["summary"] if row["village_id"] == "chungthang")
     assert chungthang["first_severe_at"] is not None
     assert chungthang["wave_arrival_at"] is not None
+
+
+def test_alert_cap_export(client, admin_headers):
+    sent = client.post(
+        "/api/alerts",
+        json={"village_ids": ["chungthang"], "hazard": "flood"},
+        headers=admin_headers,
+    )
+    assert sent.status_code == 200
+    alert_id = sent.json()["id"]
+
+    resp = client.get(f"/api/alerts/{alert_id}/cap.xml")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/cap+xml")
+    assert "urn:oasis:names:tc:emergency:cap:1.2" in resp.text
+    assert "<status>Exercise</status>" in resp.text
+
+    missing = client.get("/api/alerts/999999/cap.xml")
+    assert missing.status_code == 404
