@@ -179,8 +179,17 @@ export default function Dashboard() {
                         <span className="font-medium capitalize">{a.hazard}</span>
                         <span className="shrink-0 text-xs text-text-soft">{new Date(a.created_at).toLocaleTimeString()}</span>
                       </div>
-                      <div className="text-xs text-text-soft">
-                        {a.village_ids.length} village(s) · approx. {a.recipients_est.toLocaleString('en-IN')} people
+                      <div className="flex items-center justify-between gap-2 text-xs text-text-soft">
+                        <span>
+                          {a.village_ids.length} village(s) · approx. {a.recipients_est.toLocaleString('en-IN')} people
+                        </span>
+                        <a
+                          href={`${import.meta.env.VITE_API_URL}/api/alerts/${a.id}/cap.xml`}
+                          download={`teestaguard-alert-${a.id}.cap.xml`}
+                          className="shrink-0 font-medium text-teal hover:underline"
+                        >
+                          CAP
+                        </a>
                       </div>
                     </li>
                   ))}
