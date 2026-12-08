@@ -25,9 +25,22 @@ class Base(DeclarativeBase):
     pass
 
 
+_seeded = False
+
+
 def get_db() -> Generator[Session, None, None]:
+    global _seeded
     db = SessionLocal()
     try:
+        if not _seeded:
+            # shortcut: covers serverless runtimes that skip the lifespan startup hook; the
+            # lifespan handler already does this on platforms where it does run, and
+            # seed_if_empty is a no-op once the DB has data either way.
+            from app.seed import seed_if_empty
+
+            Base.metadata.create_all(bind=engine)
+            seed_if_empty(db)
+            _seeded = True
         yield db
     finally:
         db.close()
