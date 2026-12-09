@@ -10,10 +10,14 @@ flowchart LR
     WS --> RE
     RE --> API[FastAPI REST API]
     ALERTS[Alert service + outbox] --> API
+    CAP[CAP 1.2 export\ncap.py] --> API
+    REPLAY[Oct 2023 replay service\nreplay.py] --> RE
+    REPLAY --> API
     CITIZEN[Citizen service\ncheck-ins, incidents] --> API
     API --> DB[(SQLite locally / Postgres in production)]
     API --> DASH[Authority dashboard\nReact /]
     API --> CAPP[Citizen app\nReact /citizen]
+    SW[Service worker\nsw.js] -.cache-first offline.-> CAPP
 ```
 
 ## Sequence diagram — core demo flow
@@ -57,15 +61,19 @@ sequenceDiagram
 - `services/weather.py` — live Open-Meteo fetch with cache and offline fallback
 - `services/risk_engine.py` — pure, deterministic risk scoring and reasons
 - `services/alerts.py` — alert message rendering (EN/HI/NE)
+- `services/replay.py` — October 2023 replay: hourly frames and lead-time summary through the same risk engine
+- `services/cap.py` — CAP 1.2 XML export for an alert
 - `routers/*.py` — HTTP endpoints, one module per resource group
 
 **Frontend** (`frontend/src/`)
 - `api/` — typed fetch client mirroring the backend schemas
-- `hooks/` — polling and language-preference hooks
+- `hooks/` — polling, language-preference and replay-playback hooks
 - `i18n/strings.ts` — citizen-app UI strings in EN/HI/NE
-- `lib/` — risk-level colors, number/distance formatting, geo helpers
-- `components/` — map, panels, composer, feed, demo controls
+- `lib/` — risk-level colors, number/distance formatting, geo helpers, offline check-in queue
+- `components/` — map, panels, composer, feed, demo controls, replay timeline bar
 - `pages/Dashboard.tsx`, `pages/Citizen.tsx` — the two user-facing apps
+- `public/sw.js` — hand-written service worker: app-shell cache + network-first-with-fallback for a fixed list of read-only API calls
+- `public/manifest.webmanifest` — installable PWA manifest for the citizen app
 
 ## Key design decisions
 
