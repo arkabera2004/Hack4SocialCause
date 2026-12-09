@@ -81,6 +81,64 @@ npm run dev
 6. Report an incident with a photo from the citizen app — it appears with a thumbnail on the dashboard.
 7. Open **Demo controls** → **Reset demo**.
 
+## Replay: the night of 3–4 October 2023
+
+![Replay mode screenshot](docs/screenshots/replay.png)
+
+A "Replay Oct 2023" mode on the dashboard runs the real risk engine against historical
+hourly rainfall for 3–4 October 2023 (Open-Meteo's ERA5 archive) and a scripted
+flood-wave model, hour by hour, with a scrubbable timeline. It is a **reconstruction**,
+not a record of what the system actually showed that night — TeestaGuard didn't exist
+yet — and it is labelled as such everywhere in the UI.
+
+Assumptions, kept in [`sample-data/replay_2023_scenario.json`](sample-data/replay_2023_scenario.json)
+so they can be corrected without a code change: lake breach at 00:30 IST, flood wave
+speed 25 km/h, peak gauge level 3.0 m above danger.
+
+Villages downstream of the Dikchu gauge show a genuine lead time — the existing
+surge-propagation logic in the risk engine flags them from an *upstream* gauge
+crossing danger, before their own local wave arrives:
+
+| Village | First High | Wave arrival | Lead time |
+|---|---|---|---|
+| Dikchu | 4 Oct, 04:00 | 4 Oct, 04:54 | 54 min |
+| Singtam | 4 Oct, 04:00 | 4 Oct, 05:54 | 1h 54m |
+| Rangpo | 4 Oct, 05:00 | 4 Oct, 06:30 | 1h 30m |
+| Melli | 4 Oct, 05:00 | 4 Oct, 07:06 | 2h 6m |
+| Teesta Bazar (WB) | 4 Oct, 05:00 | 4 Oct, 07:30 | 2h 30m |
+
+Villages at or just downstream of the Chungthang gauge itself show no lead time
+(`null`) — their own gauge crosses danger in the same hourly frame as their wave
+arrival, so there is no genuine early-warning gap to report for those, and we don't
+round that away. See [`backend/app/services/replay.py`](backend/app/services/replay.py).
+
+## Works with the national alert system (CAP 1.2)
+
+Every alert can be exported as [Common Alerting Protocol](https://en.wikipedia.org/wiki/Common_Alerting_Protocol)
+1.2 XML — the standard India's national alert system (NDMA's SACHET) is built on.
+TeestaGuard doesn't replace that system; it can feed into it. Each export has one
+`<info>` block per language (en-IN/hi-IN/ne-IN) and one `<area>` per affected village,
+and `status` is always `Exercise`, never `Actual`, since this is a prototype:
+
+```
+GET /api/alerts/{id}/cap.xml
+```
+
+See [`backend/app/services/cap.py`](backend/app/services/cap.py). The `sender` field is
+a placeholder that a real deployment must replace with the issuing authority's own CAP
+sender ID.
+
+## Works offline
+
+![Citizen app offline screenshot](docs/screenshots/citizen-offline.png)
+
+Network coverage in North Sikkim is poor. The citizen app is a small installable PWA
+with a hand-written service worker: it caches the app shell and the last-known risk,
+active alert and nearest shelters, and shows "Offline — showing information saved at
+&lt;time&gt;" when serving from that cache. "I'm safe" / "I need help" taps made while
+offline are queued in `localStorage` and sent automatically, exactly once, the moment
+the device comes back online.
+
 ## Architecture
 
 ```mermaid
@@ -114,6 +172,8 @@ All endpoints are prefixed `/api`; admin routes require header `X-Admin-Token`.
 | `POST /api/incidents`, `GET /api/incidents` | Citizen incident reports (photo upload) |
 | `POST /api/admin/simulate-surge`, `POST /api/admin/reset` (admin) | Demo controls |
 | `GET /api/stats` | Dashboard KPI aggregates |
+| `GET /api/replay/2023` | October 2023 replay: frames, assumptions, per-village summary |
+| `GET /api/alerts/{id}/cap.xml` | CAP 1.2 XML export of a sent alert |
 
 Full request/response shapes: http://localhost:8000/docs once the backend is running.
 
@@ -123,7 +183,7 @@ Full request/response shapes: http://localhost:8000/docs once the backend is run
 cd backend && pytest -q
 ```
 
-27 tests, all passing, run against a temporary SQLite database with `WEATHER_MODE=offline` (no network required). They cover geo math, every risk-engine threshold and the Chungthang surge worked example, alert rendering and outbox behaviour, every API endpoint, and upload validation (valid PNG accepted, fake/oversize files rejected).
+44 tests, all passing, run against a temporary SQLite database with `WEATHER_MODE=offline` (no network required). They cover geo math, every risk-engine threshold and the Chungthang surge worked example, alert rendering and outbox behaviour, every API endpoint, upload validation (valid PNG accepted, fake/oversize files rejected), the Vercel `/tmp` storage switch, the October 2023 replay service, and the CAP 1.2 export.
 
 ## Data and sources
 
@@ -133,15 +193,32 @@ Full table: [`DATA.md`](DATA.md). In short: village, gauge, shelter and rainfall
 
 - Sample village data is approximate; gauge readings are simulated, not live sensor feeds.
 - SMS sending is simulated (an in-database outbox) — no real SMS gateway is wired up.
-- The admin token is a demo stand-in for real authentication.
+- The admin token is a demo stand-in for real authentication, and is visible in the deployed frontend's JS bundle — acceptable for this demo, not for a real deployment.
 - Uploaded incident photos are written to local disk (`UPLOAD_DIR`); on the serverless deployment this storage is ephemeral even though the database is now persistent — a real deployment should move uploads to object storage (e.g. Vercel Blob).
-- Hindi and Nepali text awaits native-speaker review (see `frontend/src/i18n/strings.ts`).
+- The October 2023 replay is a **reconstruction**: ERA5 rainfall from Open-Meteo's historical archive is coarse (~25 km grid) for mountain valleys, and the flood-wave breach time and speed are assumptions kept in `sample-data/replay_2023_scenario.json`, not measured values.
+- The CAP 1.2 export's `headline`/`event` text is English-only in all three language `<info>` blocks today — only the alert body is actually translated (see `docs/TRANSLATION_REVIEW.md`).
+- Hindi and Nepali text awaits native-speaker review (see `frontend/src/i18n/strings.ts` and `docs/TRANSLATION_REVIEW.md`).
 - This is a hackathon prototype, not a replacement for official warnings from SSDMA, IMD or CWC.
+
+## Validation
+
+We are seeking real feedback before claiming this is validated — see
+[`docs/validation/`](docs/validation/):
+- A feedback request has been drafted for the District Disaster Management Authority,
+  Mangan ([`ddma-feedback-request.md`](docs/validation/ddma-feedback-request.md)) —
+  **not yet sent**.
+- A 10-question resident survey, English and Nepali side by side, is ready to run
+  ([`resident-survey.md`](docs/validation/resident-survey.md)) — **not yet run**.
+- [`results-template.md`](docs/validation/results-template.md) is the empty template
+  for whatever comes back from both.
+
+Until those happen, treat this as an unvalidated student prototype, not a
+field-tested tool.
 
 ## Roadmap
 
-- **Nov 2026** — validation with district disaster officials and real gauge data.
-- **Dec 2026–Jan 2027** — real SMS gateway, CAP-format alerts, offline mode for the citizen app, Nepali voice alerts, Mangan district pilot plan.
+- **Nov 2026** — validation with district disaster officials and real gauge data: **requested, not yet done** (see Validation above).
+- **Dec 2026–Jan 2027** — real SMS gateway, Nepali voice alerts, Mangan district pilot plan.
 - **Later** — extend to other Himalayan states.
 
 ## Team
