@@ -2,6 +2,8 @@
 
 Hack for Social Cause 2027 · Theme: Disaster Mitigation & Resilience · State: Sikkim
 
+**Live demo:** [Dashboard](https://teestaguard-app.vercel.app) · [Citizen app](https://teestaguard-app.vercel.app/citizen) · [API docs](https://teestaguard-api.vercel.app/docs)
+
 ![Dashboard screenshot](docs/screenshots/dashboard.png)
 
 ## The problem
